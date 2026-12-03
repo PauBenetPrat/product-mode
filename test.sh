@@ -36,4 +36,16 @@ p="$tmp/import"; mkdir "$p"; printf '# C\n@AGENTS.md\n' > "$p/CLAUDE.md"
 install "$p"
 [ "$(cat "$p/CLAUDE.md")" = "$(printf '# C\n@AGENTS.md')" ] || fail "import: CLAUDE.md changed"
 
+# Uninstall restores the project exactly
+uninstall() { bash "$here/install.sh" --uninstall "$1" > /dev/null; }
+p="$tmp/un-empty"; mkdir "$p"; install "$p"; uninstall "$p"
+[ -z "$(ls -A "$p")" ] || fail "uninstall empty: leftovers: $(ls -A "$p")"
+p="$tmp/un-existing"; mkdir -p "$p/.agents/other"
+printf '# Mine\nkeep me\n' > "$p/AGENTS.md"; printf '# Claude\n' > "$p/CLAUDE.md"
+cp "$p/AGENTS.md" "$tmp/a0"; cp "$p/CLAUDE.md" "$tmp/c0"
+install "$p"; uninstall "$p"
+cmp -s "$p/AGENTS.md" "$tmp/a0" || fail "uninstall existing: AGENTS.md not restored"
+cmp -s "$p/CLAUDE.md" "$tmp/c0" || fail "uninstall existing: CLAUDE.md not restored"
+[ -d "$p/.agents/other" ] && [ ! -e "$p/.agents/product" ] || fail "uninstall existing: .agents"
+
 echo "all install checks passed"

@@ -23,6 +23,10 @@ Tell your agent, from the project you want to set up:
 3. Fill `.agents/product/PROJECT.md` from what you find in the project (README, manifests, CI config, tests). Write `TODO: ask a developer` for anything you cannot confirm. Do not invent.
 4. Show the user what changed. Do not commit unless they ask. Recommend that a developer reviews `PROJECT.md`, especially the restricted areas.
 
+## Uninstall
+
+Tell your agent "Uninstall product-mode", or run `bash <clone>/install.sh --uninstall <project root>`. It deletes `.agents/product/` (including your filled `PROJECT.md`; git keeps it if you committed it) and removes only the marked block from `AGENTS.md`/`CLAUDE.md`, deleting a file only if nothing else is left in it.
+
 ## Develop
 
 Files under `scaffold/` are what gets installed. Run `./test.sh` after changing `install.sh`.

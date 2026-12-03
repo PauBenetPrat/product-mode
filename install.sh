@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Install product-mode into a project. Safe to re-run.
-# Usage: install.sh [project-dir]   (default: current directory)
+# Usage: install.sh [--uninstall] [project-dir]   (default: current directory)
 set -euo pipefail
+
+uninstall=false
+if [ "${1:-}" = --uninstall ]; then uninstall=true; shift; fi
 
 src="$(cd "$(dirname "$0")" && pwd)/scaffold"
 target="$(cd "${1:-.}" && pwd)"
@@ -20,12 +23,17 @@ Assume the user may not be a developer. Before planning or changing anything, re
 - \`.agents/product/PROJECT.md\`: facts about this project (if it still has TODOs, offer to fill them first)
 $end"
 
+# Print $1 without our marked block.
+strip_block() {
+  awk -v s="$start" -v e="$end" '$0==s{skip=1} !skip{print} $0==e{skip=0}' "$1"
+}
+
 # Replace our marked block in $1 (or append it). Writes through symlinks.
 upsert_block() {
   local file="$1" tmp
   tmp="$(mktemp)"
   if [ -e "$file" ]; then
-    awk -v s="$start" -v e="$end" '$0==s{skip=1} !skip{print} $0==e{skip=0}' "$file" > "$tmp"
+    strip_block "$file" > "$tmp"
     [ -n "$(tail -n 1 "$tmp")" ] && echo >> "$tmp"
   fi
   printf '%s\n' "$block" >> "$tmp"
@@ -33,6 +41,34 @@ upsert_block() {
   rm -f "$tmp"
   echo "updated ${file#"$target"/}"
 }
+
+# Remove our marked block from $1, and the file itself if nothing else is left.
+remove_block() {
+  local file="$1" tmp
+  [ -e "$file" ] && grep -qF "$start" "$file" || return 0
+  tmp="$(mktemp)"
+  # drop the block, then the blank lines install added before it
+  strip_block "$file" | awk '$0==""{n++; next} {for(;n>0;n--) print ""; print}' > "$tmp"
+  if [ -s "$tmp" ]; then
+    cat "$tmp" > "$file"; echo "cleaned ${file#"$target"/}"
+  else
+    rm -f "$file"; echo "removed ${file#"$target"/}"
+  fi
+  rm -f "$tmp"
+}
+
+if $uninstall; then
+  rm -rf "$dest"
+  rmdir "$target/.agents" 2>/dev/null || true
+  echo "removed .agents/product/"
+  remove_block "$target/AGENTS.md"
+  remove_block "$target/CLAUDE.md"
+  # The CLAUDE.md install created only imports AGENTS.md: drop it if AGENTS.md is gone.
+  if [ ! -e "$target/AGENTS.md" ] && [ -f "$target/CLAUDE.md" ] && [ "$(cat "$target/CLAUDE.md")" = '@AGENTS.md' ]; then
+    rm -f "$target/CLAUDE.md"; echo "removed CLAUDE.md"
+  fi
+  exit 0
+fi
 
 mkdir -p "$dest"
 for f in "$src"/*.md; do
@@ -59,3 +95,6 @@ elif [ "$claude" -ef "$target/AGENTS.md" ] || grep -q '@AGENTS.md' "$claude"; th
 else
   upsert_block "$claude"
 fi
+
+echo
+echo "Next: fill .agents/product/PROJECT.md (TODOs left: $(grep -c 'TODO' "$dest/PROJECT.md" || true)), have a developer review it, then commit."
